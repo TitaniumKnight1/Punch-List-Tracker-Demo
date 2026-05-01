@@ -1,36 +1,147 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Punch List Tracker (Demo)
 
-## Getting Started
+A small **Next.js** app for tracking construction-style **punch lists**: create **projects** (site + address), add **items** with location, description, priority, optional assignee and photo, then move items **open → in progress → complete** and close the project when everything is done. Includes a **dashboard** tab with completion percentage and breakdowns by location, priority, and assignee.
 
-First, run the development server:
+**Live stack:** [Next.js 15](https://nextjs.org/) (App Router) · [React 19](https://react.dev/) · [Prisma](https://www.prisma.io/) + **PostgreSQL** (designed for [Supabase](https://supabase.com/) pooler URLs) · [Supabase Storage](https://supabase.com/docs/guides/storage) for optional item photos · UI from [shadcn/ui](https://ui.shadcn.com/) patterns.
+
+Repository: [https://github.com/TitaniumKnight1/Punch-List-Tracker-Demo](https://github.com/TitaniumKnight1/Punch-List-Tracker-Demo)
+
+---
+
+## Features
+
+| Area | What you get |
+|------|----------------|
+| **Projects** | List view with completion progress; create projects with name and address; project status `active` or `complete`. |
+| **Punch items** | Location, description, priority (`low` / `normal` / `high`), optional **assigned to**, optional **photo**; workflow `open` → `in_progress` → `complete`. |
+| **Dashboard** | Overall completion %, aggregates by **location**, **priority**, and **assignee**; **Mark project complete** (enabled only when every item is complete). |
+| **Uploads** | `POST /api/upload` stores images in Supabase bucket **`punch-photos`** and saves the public URL on the item. |
+
+---
+
+## Prerequisites
+
+- **Node.js** 20+ (matches typical Next 15 setups)
+- A **PostgreSQL** database (Supabase recommended for pooler + Storage in one place)
+- A **Supabase** project if you use photo uploads (Storage + keys)
+
+---
+
+## Environment variables
+
+Copy `.env.example` to `.env.local` and fill in values.
+
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `DATABASE_URL` | Yes | Prisma connection string. For Supabase **transaction pooler** (port `6543`), include `pgbouncer=true` (the app can append this for common Supabase pooler URLs—see `lib/prisma.ts`). |
+| `DIRECT_URL` | Yes | Direct Postgres URL for **migrations** (`prisma migrate` / `db push`). Use Supabase **session/direct** connection (often port `5432`). |
+| `NEXT_PUBLIC_SUPABASE_URL` | For uploads | Supabase project URL. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | For uploads | Supabase anon key (exposed to the browser if you add client-side Supabase later; currently mainly for consistency with `lib/supabase.ts`). |
+| `SUPABASE_SERVICE_ROLE_KEY` | For uploads | **Server only.** Used by `lib/storage.ts` to upload to Storage—never commit this or expose it to the client. |
+
+---
+
+## Supabase setup (database + photos)
+
+1. **Create a project** at [supabase.com](https://supabase.com/).
+2. **Database URLs** (Project Settings → Database):
+   - Use the **pooled / transaction** connection string for `DATABASE_URL` (Prisma at runtime).
+   - Use the **direct** connection string for `DIRECT_URL` (migrations).
+3. **Prisma schema** (`prisma/schema.prisma`): run migrations or `db push` against `DIRECT_URL` (see scripts below).
+4. **Storage** (for punch photos):
+   - Create a bucket named **`punch-photos`**.
+   - For this demo, the app uses **`getPublicUrl`**—configure the bucket as **public** for reads, or change `lib/storage.ts` to use signed URLs for production hardening.
+5. **Keys** (Project Settings → API): set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`.
+
+---
+
+## Local development
 
 ```bash
+npm install
+cp .env.example .env.local
+# Edit .env.local with your DATABASE_URL, DIRECT_URL, and Supabase vars.
+
+# Generate Prisma client (loads env from .env.local via dotenv-cli)
+npm run db:generate
+
+# Apply schema to the database (dev-friendly; for production prefer migrate)
+npm run db:push
+
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Useful scripts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Script | Description |
+|--------|-------------|
+| `npm run dev` | Next dev server (Turbopack). |
+| `npm run build` | Production build. |
+| `npm run start` | Start production server after `build`. |
+| `npm run lint` | ESLint. |
+| `npm run db:generate` | `prisma generate` with `.env.local`. |
+| `npm run db:migrate` | `prisma migrate dev` with `.env.local`. |
+| `npm run db:push` | `prisma db push` with `.env.local`. |
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Deploying (Vercel)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`vercel.json` sets:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `buildCommand`: `prisma generate && next build`
+- `installCommand`: `npm install`
 
-## Deploy on Vercel
+In the Vercel project, add the same environment variables as in `.env.example` (use **Production** and **Preview** as needed). Ensure `DATABASE_URL` / `DIRECT_URL` point at your hosted Postgres (Supabase works well).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+---
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## API routes (overview)
+
+| Method | Path | Role |
+|--------|------|------|
+| `GET` / `POST` | `/api/projects` | List projects (with item counts) / create project. |
+| `GET` / `PATCH` | `/api/projects/[id]` | Project detail with items / update project (e.g. status). |
+| `POST` | `/api/projects/[id]/items` | Create punch item (optional `photo` URL after upload). |
+| `PATCH` | `/api/projects/[id]/items/[itemId]` | Update item (e.g. `status`). |
+| `POST` | `/api/upload` | Multipart field `file` → returns `{ url }` for Supabase public URL. |
+
+This demo does **not** ship authentication; treat deployments as **internal / demo** unless you add auth and tighten Storage policies.
+
+---
+
+## Project layout (high level)
+
+```
+app/
+  page.tsx                 # Project list + “New project”
+  projects/[id]/page.tsx   # Items + dashboard tabs
+  api/                     # Route handlers for projects, items, upload
+components/ui/             # shadcn-style primitives
+lib/
+  prisma.ts                # Prisma singleton + Supabase pooler URL helper
+  storage.ts               # Service-role upload to `punch-photos`
+  supabase.ts              # Anon client factory (optional client usage)
+prisma/schema.prisma       # Project + PunchItem models
+```
+
+---
+
+## Data model
+
+- **Project**: `id`, `name`, `address`, `status` (`active` | `complete` in the UI flow), `createdAt`, relation to items.
+- **PunchItem**: `id`, `projectId`, `location`, `description`, `status` (`open` | `in_progress` | `complete`), `priority`, optional `assignedTo`, optional `photo` (URL string), `createdAt`.
+
+---
+
+## Credits
+
+UI shell and branding hooks reference **RestoreFast** in `app/layout.tsx` (footer and metadata)—adjust for your own deployment if needed.
+
+---
+
+## License
+
+This repository is provided as a **demo** for evaluation and learning. Add a license file if you redistribute or open-source it under specific terms.

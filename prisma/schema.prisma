@@ -1,0 +1,33 @@
+// https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Project {
+  id        String      @id @default(uuid())
+  name      String
+  address   String
+  status    String      @default("active")
+  createdAt DateTime    @default(now())
+  items     PunchItem[]
+}
+
+model PunchItem {
+  id          String   @id @default(uuid())
+  project     Project  @relation(fields: [projectId], references: [id])
+  projectId   String
+  location    String
+  description String
+  status      String   @default("open")
+  priority    String   @default("normal")
+  assignedTo  String?
+  photo       String?
+  createdAt   DateTime @default(now())
+}
